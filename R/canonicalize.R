@@ -11,14 +11,20 @@
 #' process and validate these inputs as described below:
 #'
 #' ## Locations (`canonicalize_locations`)
-#' The `[sampling()]` sampler works on a hierarchical model of locations,
-#' and must be provided that structure. This method checks location structure
-#' validity, and returns a canonical version including the layer membership.
+#' The `[sampling()]` sampler supports hierarchical models of arbitrary depth
+#' (e.g., 1-layer root only, 2-layer root + sub-locations, 3-layer like
+#' state -> county -> school, or deeper regional partitions). This method checks
+#' location structure validity and returns a canonical version including layer
+#' membership.
 #'
 #' A valid structure has:
 #' - a unique root,
-#' - no cycles, and
-#' - no duplicate `loc_id`s
+#' - no cycles,
+#' - no duplicate `loc_id`s, and
+#' - **branching constraints**: every location node must have either **0 offspring**
+#'   (leaf location) or **at least 2 offspring** (>= 2 children). Single-child
+#'   chains (a parent location with exactly 1 child) are rejected to ensure
+#'   variance components are statistically identifiable across adjacent layers.
 #'
 #' Users may explicitly identify the root `loc_id` by providing a row with
 #' `parent_id` equal to `NA`. Otherwise, any `parent_id` that does not appear
@@ -55,6 +61,10 @@
 #' ## Populations (`canonicalize_populations`)
 #' This method validates the meta-data associated with the observations, as well
 #' as converting that meta-data to use the canonical id formats.
+#'
+#' Weights must be non-negative, finite numbers with no `NA` values. If not
+#' explicitly supplied, weights default to 1 for observations with a single
+#' contributing row.
 #'
 #' Regarding "cohorts" and "ages": these are counted from 1, by 1 "unit". You
 #' can imagine the units are whatever resolution is appropriate for your data:
@@ -103,11 +113,82 @@ mark_canonical <- function(x, target_class) {
   x[]
 }
 
+#' @title Check if an object is canonical
+#'
+#' @param dt a `[data.table()]` (or compatible object)
+#' @param target_class a string, one of 'locations', 'observations', 'populations'
+#'
 #' @keywords internal
+#' @return `TRUE` if `dt` is canonical for `target_class`, `FALSE` otherwise.
 is_canonical <- function(dt, target_class) {
   canonical <- attr(dt, "imuGAP-canonical", exact = TRUE)
   !is.null(canonical) && (canonical == target_class)
 }
+
+## Internal error message format strings for canonicalize
+ERR_LOCATIONS_UNIQUE_IDS <- paste0(
+  "`locations` column 'loc_id' must contain unique values; ",
+  "found %d duplicate(s): %s"
+)
+ERR_LOCATIONS_SINGLE_ROOT <- "`locations` must have exactly one root location; found %d%s"
+ERR_LOCATIONS_ROOT_DETAILS <- ": %s"
+ERR_LOCATIONS_NO_CYCLES <- paste0(
+  "`locations` hierarchy cannot contain cycles; found %d location(s) ",
+  "in cycle(s): %s"
+)
+ERR_LOCATIONS_OFFSPRING_COUNT <- paste0(
+  "`locations` each location must have either 0 or strictly greater than 1 offspring; ",
+  "found %d location(s) with exactly 1 offspring: %s"
+)
+
+ERR_OBS_NA_ID <- paste0(
+  "`observations` column 'obs_id' cannot contain NA values; ",
+  "found %d NA value(s) at row(s): %s"
+)
+ERR_OBS_DUP_ID <- paste0(
+  "`observations` column 'obs_id' must contain unique values; ",
+  "found %d duplicate(s): %s"
+)
+ERR_OBS_POS_GT_SAMPLE <- paste0(
+  "`observations` column 'positive' must be <= 'sample_n'; ",
+  "found %d invalid row(s) with obs_id: %s"
+)
+ERR_OBS_CENSORED_NUMERIC <- "`observations` column 'censored' must contain numeric values"
+ERR_OBS_CENSORED_VALUES <- paste0(
+  "`observations` column 'censored' must contain NA (uncensored) ",
+  "or 1 (right-censored)"
+)
+
+ERR_POP_MISSING_WEIGHT_COL <- "`populations` is missing required column(s): 'weight'"
+ERR_POP_WEIGHT_SUM <- "`populations` column 'weight' must sum to 1 by 'obs_id'"
+ERR_POP_MAX_LAYER_OBS <- paste0(
+  "`populations` must contain at least one observation at the ",
+  "maximum location layer depth (%d)"
+)
+
+ERR_TARGET_NON_UNIQUE_WEIGHTS <- paste0(
+  "`target` non-unique observation IDs with weights are not yet ",
+  "supported (see https://github.com/ACCIDDA/imuGAP/issues/79)"
+)
+ERR_TARGET_INVALID_OBS_C_ID <- "`target` column 'obs_c_id' must equal 1:nrow(target)"
+ERR_TARGET_INVALID_OBS_ID <- "`target` column 'obs_id' must contain unique non-NA values"
+ERR_TARGET_INVALID_WEIGHT <- "`target` column 'weight' must equal 1"
+ERR_TARGET_INVALID_LOCS <- paste0(
+  "`target` column 'loc_id' must all exist in `fit$locations`; ",
+  "invalid location(s): %s"
+)
+ERR_TARGET_INVALID_DOSE <- paste0(
+  "`target` column 'dose' must contain values between 1 and ",
+  "fit$data$n_doses (%d); invalid row(s): %s"
+)
+ERR_TARGET_INVALID_AGE <- paste0(
+  "`target` column 'age' must contain values between 1 and ",
+  "fit$data$n_yr (%d); invalid row(s): %s"
+)
+ERR_TARGET_INVALID_COHORT <- paste0(
+  "`target` column 'cohort' must contain values between 1 and ",
+  "fit$data$n_cohort (%d); invalid row(s): %s"
+)
 
 #' @rdname canonicalize
 #' @return `canonicalize_locations` returns a `data.table`, with:
@@ -140,17 +221,21 @@ canonicalize_locations <- function(locations) {
   locations <- data.table::as.data.table(locations)
 
   # Check that locations has required structure
-  checked_cols(locations, c("loc_id", "parent_id"), warn_extra = TRUE)
+  assert_cols(
+    locations,
+    c("loc_id", "parent_id"),
+    warn_extra = TRUE,
+    allowed_extra = "population"
+  )
 
   # check for duplicate ids
-  if (length(dupes <- locations[, which(duplicated(loc_id))])) {
-    stop(
-      "locations$loc_id must be unique; found ",
-      length(dupes),
-      " duplicates: ",
-      toString(dupes, width = 80)
-    )
-  }
+  dupes <- locations[, which(duplicated(loc_id))]
+  stop_fmt_if(
+    length(dupes) > 0,
+    ERR_LOCATIONS_UNIQUE_IDS,
+    length(dupes),
+    toString(dupes, width = 80)
+  )
 
   # Find candidate unique root
   potential_root <- locations[is.na(parent_id), loc_id] |> unique()
@@ -158,20 +243,19 @@ canonicalize_locations <- function(locations) {
     # if no explicit root, find implicit root
     potential_root <- setdiff(locations$parent_id, locations$loc_id) |> unique()
   }
+  len_p_root <- length(potential_root)
 
   # Error if not exactly one root
-  if (length(potential_root) != 1L) {
-    stop(
-      "locations must have exactly one root, but found ",
-      length(potential_root),
-      if (length(potential_root) > 0) {
-        paste0(
-          ": ",
-          toString(potential_root, width = 80)
-        )
-      }
-    )
-  }
+  stop_fmt_if(
+    len_p_root != 1L,
+    ERR_LOCATIONS_SINGLE_ROOT,
+    len_p_root,
+    if (len_p_root) {
+      sprintf(ERR_LOCATIONS_ROOT_DETAILS, toString(potential_root, width = 80))
+    } else {
+      ""
+    }
+  )
 
   # if root is implicit, add it to the data
   if (!locations[loc_id == potential_root, .N]) {
@@ -194,13 +278,53 @@ canonicalize_locations <- function(locations) {
     layer_members <- locations[layer == on_layer, loc_id]
     # check for cycles - if we have not assigned any new layer members,
     # but still have unassigned locations, then we have a cycle
-    if (length(layer_members) == 0L && locations[, any(is.na(layer))]) {
-      stop(
-        "locations may not contain cycles; found ",
-        locations[is.na(layer), .N],
-        " ids in cycle(s). Offending locations: ",
-        toString(locations[is.na(layer), loc_id], width = 80)
-      )
+    stop_fmt_if(
+      length(layer_members) == 0L && locations[, any(is.na(layer))],
+      ERR_LOCATIONS_NO_CYCLES,
+      locations[is.na(layer), .N],
+      toString(locations[is.na(layer), loc_id], width = 80)
+    )
+  }
+
+  # check that each location has either 0 or strictly greater than 1 offspring
+  child_counts <- locations[!is.na(parent_id), .N, by = parent_id]
+  single_child_parents <- child_counts[N == 1L, parent_id]
+  stop_fmt_if(
+    length(single_child_parents) > 0L,
+    ERR_LOCATIONS_OFFSPRING_COUNT,
+    length(single_child_parents),
+    toString(single_child_parents, width = 80)
+  )
+
+  # Validate population hierarchy if population column is present
+  if ("population" %in% names(locations)) {
+    if (is.na(locations[loc_id == potential_root, population])) {
+      child_sum <- locations[
+        parent_id == potential_root,
+        sum(population, na.rm = TRUE)
+      ]
+      locations[loc_id == potential_root, population := child_sum]
+    }
+    max_layer <- max(locations$layer)
+    if (max_layer >= 2L) {
+      for (lyr in seq(max_layer, 2L, by = -1L)) {
+        parents_at_layer <- locations[layer == lyr, unique(parent_id)]
+        for (pid in parents_at_layer) {
+          parent_pop <- locations[loc_id == pid, population]
+          child_sum <- locations[parent_id == pid, sum(population)]
+          if (!is.na(parent_pop) && abs(child_sum - parent_pop) > 1e-6) {
+            stop(
+              "Child location populations for parent '",
+              pid,
+              "' sum to ",
+              child_sum,
+              ", which does not equal parent population ",
+              parent_pop,
+              "."
+            )
+          }
+        }
+      }
     }
   }
 
@@ -244,52 +368,42 @@ canonicalize_observations <- function(observations, drop_extra = TRUE) {
   }
 
   observations <- data.table::as.data.table(observations)
-  checked_cols(observations, c("obs_id", "positive", "sample_n"))
+  assert_cols(observations, c("obs_id", "positive", "sample_n"))
 
   # check id column validity
-  if (observations[, any(is.na(obs_id))]) {
-    stop(
-      "obs_id column may not contain NA; found ",
-      observations[is.na(obs_id), .N],
-      " NA values at rows: ",
-      toString(observations[, which(is.na(obs_id))]),
-      width = 80
-    )
-  }
+  stop_fmt_if(
+    observations[, any(is.na(obs_id))],
+    ERR_OBS_NA_ID,
+    observations[is.na(obs_id), .N],
+    toString(observations[, which(is.na(obs_id))], width = 80)
+  )
 
-  if (length(dupes <- observations[, which(duplicated(obs_id))])) {
-    stop(
-      "observations$obs_id must be unique; found ",
-      length(dupes),
-      " duplicates: ",
-      toString(dupes, width = 80)
-    )
-  }
+  dupes <- observations[, which(duplicated(obs_id))]
+  stop_fmt_if(
+    length(dupes) > 0,
+    ERR_OBS_DUP_ID,
+    length(dupes),
+    toString(dupes, width = 80)
+  )
 
   # check scientific data validity
-  checked_nonneg_integer(observations, "positive")
-  checked_positive_integer(observations, "sample_n")
+  assert_nonneg_integer(observations, "positive")
+  assert_positive_integer(observations, "sample_n")
 
-  if (observations[, any(positive > sample_n)]) {
-    stop(
-      "positive must be <= sample_n; found ",
-      observations[positive > sample_n, .N],
-      " invalid observations with offending ids: ",
-      toString(observations[positive > sample_n, obs_id], width = 80)
-    )
-  }
+  stop_fmt_if(
+    observations[, any(positive > sample_n)],
+    ERR_OBS_POS_GT_SAMPLE,
+    observations[positive > sample_n, .N],
+    toString(observations[positive > sample_n, obs_id], width = 80)
+  )
 
   if ("censored" %in% names(observations)) {
     # confirmed censored is numeric, and only contains NA or 1
-    if (!is.numeric(observations$censored)) {
-      stop("if provided, 'censored' column must be numeric")
-    }
-    if (observations[, any(!is.na(censored) & censored != 1)]) {
-      stop(
-        "if provided, 'censored' column must be NA (uncensored)",
-        " or 1 (right-censored)"
-      )
-    }
+    stop_fmt_if(!is.numeric(observations$censored), ERR_OBS_CENSORED_NUMERIC)
+    stop_fmt_if(
+      observations[, any(!is.na(censored) & censored != 1)],
+      ERR_OBS_CENSORED_VALUES
+    )
   } else {
     observations[, censored := NA_real_]
   }
@@ -343,48 +457,49 @@ canonicalize_populations <- function(
   # using internal methods, check that populations has the correct structure
   populations <- data.table::as.data.table(populations)
 
-  checked_cols(
+  assert_cols(
     populations,
     c("obs_id", "loc_id", "cohort", "age", "dose")
   )
 
   if (!"weight" %in% names(populations)) {
-    if (any(duplicated(populations$obs_id))) {
-      stop(
-        "'populations' is missing the following required column(s): weight"
-      )
-    }
+    stop_fmt_if(any(duplicated(populations$obs_id)), ERR_POP_MISSING_WEIGHT_COL)
     populations[, weight := 1.0]
   }
 
   observations <- canonicalize_observations(observations)
   locations <- canonicalize_locations(locations)
 
-  checked_subset(populations, "dose", seq_len(max_dose))
+  assert_subset(populations, "dose", seq_len(max_dose))
 
   # check that populations id correspond to all observation ids
-  checked_set_equivalence(populations, "obs_id", observations$obs_id)
+  assert_set_equivalence(populations, "obs_id", observations$obs_id)
 
   # check that populations locations are all *within* locations ids;
-  checked_subset(populations, "loc_id", locations$loc_id)
+  assert_subset(populations, "loc_id", locations$loc_id)
+
+  # check that maximum layer depth has at least some associated observations
+  max_layer <- max(locations$layer)
+  max_layer_locs <- locations[layer == max_layer, loc_id]
+  stop_fmt_if(
+    !any(populations$loc_id %in% max_layer_locs),
+    ERR_POP_MAX_LAYER_OBS,
+    max_layer
+  )
 
   # check cohort and age if max values provided
-  checked_maxed_pos_integer(populations, "cohort", max_cohort)
-  checked_maxed_pos_integer(populations, "age", max_age)
+  assert_maxed_pos_integer(populations, "cohort", max_cohort)
+  assert_maxed_pos_integer(populations, "age", max_age)
 
   # check that weight is a positive numeric; > 1 weights caught in next block
-  if (populations[, any(!is.numeric(weight) | weight <= 0)]) {
-    stop("'populations$weight' must be a positive numeric")
-  }
+  assert_positive_numeric(populations, "weight")
 
   # check that weights sum to 1 by obs_id
   wt_check <- populations[,
     .(err = abs(sum(weight) - 1.0) >= 1e-8),
     by = obs_id
   ]
-  if (any(wt_check$err)) {
-    stop("populations$weight must sum to 1 by obs_id")
-  }
+  stop_fmt_if(any(wt_check$err), ERR_POP_WEIGHT_SUM)
 
   # introduce canonical id
   populations[observations, on = .(obs_id), obs_c_id := obs_c_id]
@@ -396,4 +511,134 @@ canonicalize_populations <- function(
   populations[, range_start := min(range_start), by = obs_c_id]
 
   mark_canonical(populations, "populations")
+}
+
+#' @title Canonicalize a target grid against a fit
+#'
+#' @description
+#' Normalizes a target grid and validates it against a specific `imugap_fit`.
+#'
+#' @details
+#' Accepts either the output of `[create_target()]` or a plain `data.frame` /
+#' `data.table` with `loc_id`, `age`, `cohort`, and `dose` columns (optionally
+#' `weight` / `obs_id`). Fills `obs_c_id` and `weight` when absent, checks that
+#' every `loc_id` exists in the fit and that `dose`, `age`, and `cohort` are
+#' within the fit's ranges, and adds the canonical `loc_c_id`. Errors on any
+#' out-of-range value. `[predict.imugap_fit()]` calls this internally, so most
+#' users do not call it directly.
+#'
+#' @param target a target grid: the output of `[create_target()]`, or a
+#'   `data.frame` / `data.table` with `loc_id`, `age`, `cohort`, and `dose` columns.
+#' @param fit an `imugap_fit` object returned by `[sampling()]`.
+#'
+#' @return the validated `target` (a `data.table`) with `loc_c_id` added.
+#'
+#' @seealso `[create_target()]`, `[predict.imugap_fit()]`
+#'
+#' @examples
+#' data("fit_sim")
+#' target <- create_target(
+#'   location = c("Blue Heron School", "Bluebird Learning Center"),
+#'   age = c(1, 2, 3), cohort = 5, dose = c(1), mode = "snapshot"
+#' )
+#' canonicalize_target(target, fit_sim)
+#'
+#' @importFrom data.table as.data.table between
+#' @autoglobal
+#' @export
+canonicalize_target <- function(target, fit) {
+  target <- data.table::as.data.table(target)
+  assert_cols(target, c("loc_id", "age", "cohort", "dose"))
+
+  # TODO(#79): non-unique observation ids will be allowed when the row weights
+  # sum to 1 (several rows aggregating into one observation). That is not
+  # implemented yet, so reject the non-unique-obs + weights combination with a
+  # clear error rather than letting it hit the generic uniqueness/weight checks.
+  dup_obs_id <-
+    "obs_id" %in% names(target) && anyDuplicated(target$obs_id) > 0L
+  dup_obs_c_id <-
+    "obs_c_id" %in% names(target) && anyDuplicated(target$obs_c_id) > 0L
+  stop_fmt_if(
+    (dup_obs_id || dup_obs_c_id) && "weight" %in% names(target),
+    ERR_TARGET_NON_UNIQUE_WEIGHTS,
+    n = 0L
+  )
+
+  # obs_c_id: fill sequentially when absent, else require it to be 1:nrow.
+  if (!"obs_c_id" %in% names(target)) {
+    target[, obs_c_id := seq_len(.N)]
+  } else {
+    stop_fmt_if(
+      !all(target$obs_c_id == seq_len(nrow(target))),
+      ERR_TARGET_INVALID_OBS_C_ID,
+      n = 0L
+    )
+  }
+
+  # obs_id: if supplied, must be unique and not NA.
+  stop_fmt_if(
+    "obs_id" %in%
+      names(target) &&
+      (anyDuplicated(target$obs_id) > 0L || anyNA(target$obs_id)),
+    ERR_TARGET_INVALID_OBS_ID,
+    n = 0L
+  )
+
+  # weight: default to 1, else require all 1.
+  if (!"weight" %in% names(target)) {
+    target[, weight := 1.0]
+  } else {
+    stop_fmt_if(
+      anyNA(target$weight) || !all(target$weight == 1.0),
+      ERR_TARGET_INVALID_WEIGHT,
+      n = 0L
+    )
+  }
+
+  # --- validate against the fit ---
+  invalid_locs <- setdiff(target$loc_id, fit$locations$loc_id)
+  stop_fmt_if(
+    length(invalid_locs) > 0,
+    ERR_TARGET_INVALID_LOCS,
+    toString(invalid_locs, width = 60),
+    n = 0L
+  )
+
+  invalid_dose_rows <- target[, which(!between(dose, 1L, fit$data$n_doses))]
+  stop_fmt_if(
+    length(invalid_dose_rows) > 0,
+    ERR_TARGET_INVALID_DOSE,
+    fit$data$n_doses,
+    toString(invalid_dose_rows, width = 60),
+    n = 0L
+  )
+
+  invalid_age_rows <- target[, which(!between(age, 1L, fit$data$n_yr))]
+  stop_fmt_if(
+    length(invalid_age_rows) > 0,
+    ERR_TARGET_INVALID_AGE,
+    fit$data$n_yr,
+    toString(invalid_age_rows, width = 60),
+    n = 0L
+  )
+
+  invalid_cohort_rows <- target[, which(
+    !between(cohort, 1L, fit$data$n_cohort)
+  )]
+  stop_fmt_if(
+    length(invalid_cohort_rows) > 0,
+    ERR_TARGET_INVALID_COHORT,
+    fit$data$n_cohort,
+    toString(invalid_cohort_rows, width = 60),
+    n = 0L
+  )
+
+  # keep the canonical columns in order, then add loc_c_id from the fit.
+  cols <- c("obs_c_id", "loc_id", "age", "cohort", "dose", "weight")
+  if ("obs_id" %in% names(target)) {
+    cols <- c(cols, "obs_id")
+  }
+  target <- target[, .SD, .SDcols = cols]
+  target[fit$locations, on = .(loc_id), loc_c_id := loc_c_id]
+  mark_canonical(target, "target")
 }

@@ -46,6 +46,7 @@ When a sub-sample is taken \code{predict()} warns that it has not checked whethe
 those draws are adequate (chain mixing, effective sample size).
 }
 \examples{
+\dontshow{if (interactive()) withAutoprint(\{ # examplesIf}
 \donttest{
 # Load example fit object and target population
 data("fit_sim", package = "imuGAP")
@@ -54,5 +55,5 @@ data("target_sim", package = "imuGAP")
 # Generate predictions over 100 posterior draws
 preds <- predict(fit_sim, target = target_sim, posterior_size = 100)
 }
-
+\dontshow{\}) # examplesIf}
 }

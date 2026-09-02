@@ -1,3 +1,26 @@
+# Internal error message format strings for methods.R
+ERR_NOT_IMUGAP_FIT <- "`fit` must be an object of class 'imugap_fit'"
+ERR_NOT_RSTAN_BACKEND <- paste0(
+  "predict() currently supports only the 'rstan' backend; refit with ",
+  "stan_options(backend = 'rstan')"
+)
+ERR_POSTERIOR_SIZE_SINGLE <- "`posterior_size` must be a single value"
+ERR_POSTERIOR_SIZE_EXCEEDS <- paste0(
+  "`posterior_size` (%d) exceeds the %d available posterior ",
+  "draws in `fit`"
+)
+ERR_NOT_IMUGAP_PREDICT <- "`%s` must be an object of class 'imugap_predict'"
+ERR_SUBSET_NOT_LOGICAL <- "`subset` must be a logical vector"
+MSG_POSTERIOR_SIZE_ROUNDED <- paste0(
+  "`posterior_size` (%d) is not a multiple of the %d chains; ",
+  "using %d draws instead"
+)
+MSG_POSTERIOR_SUBSAMPLE_WARN <- paste0(
+  "predict() is using a sub-sample of %d posterior draws and does ",
+  "not check whether it is adequate (chain mixing, effective sample ",
+  "size); verify sufficiency statistics yourself"
+)
+
 #' @title Predict coverage probabilities
 #'
 #' @description
@@ -34,7 +57,7 @@
 #' @return An object of class `imugap_predict` wrapping the 3D array of predicted
 #'   draws and the canonical target dataset.
 #'
-#' @examples
+#' @examplesIf interactive()
 #' \donttest{
 #' # Load example fit object and target population
 #' data("fit_sim", package = "imuGAP")
@@ -46,7 +69,6 @@
 #'
 #' @export
 #' @importFrom data.table as.data.table copy data.table
-#' @importFrom rstan gqs extract
 predict.imugap_fit <- function(
   object,
   target,
@@ -54,83 +76,61 @@ predict.imugap_fit <- function(
   ...
 ) {
   fit <- object
-  if (!inherits(fit, "imugap_fit")) {
-    stop("fit must be an object of class 'imugap_fit'", call. = FALSE)
-  }
+  stop_fmt_if(!inherits(fit, "imugap_fit"), ERR_NOT_IMUGAP_FIT)
 
   raw_fit <- fit$stanfit
+  # predict() runs generated quantities through the backend accessors, which
+  # only implement the rstan path today. cmdstanr fits return a CmdStanMCMC;
+  # their generated-quantities support is a separate piece of work, so fail
+  # clearly here rather than deep inside the accessor.
+  stop_fmt_if(!inherits(raw_fit, "stanfit"), ERR_NOT_RSTAN_BACKEND)
 
   # Posterior draws as a 3D array: iterations x chains x parameters.
-  draws_array <- as.array(raw_fit)
+  draws_array <- backend_draws_array(raw_fit)
   n_iter <- dim(draws_array)[1]
   n_chains <- dim(draws_array)[2]
   n_avail <- n_iter * n_chains
 
   if (!is.null(posterior_size)) {
-    posterior_size <- check_positive_int(posterior_size, "posterior_size")
-    if (length(posterior_size) != 1L) {
-      stop("`posterior_size` must be a single value.", call. = FALSE)
-    }
+    posterior_size <- assert_positive_int(posterior_size, "posterior_size")
+    stop_fmt_if(length(posterior_size) != 1L, ERR_POSTERIOR_SIZE_SINGLE)
     # The slice keeps an equal number of draws from the end of each chain, so
     # the size must be a multiple of the chain count; round up if it isn't.
-    if (posterior_size %% n_chains != 0L) {
-      rounded <- as.integer(ceiling(posterior_size / n_chains) * n_chains)
-      warning(
-        sprintf(
-          "`posterior_size` (%d) is not a multiple of the %d chains; using %d draws instead.",
-          posterior_size, n_chains, rounded
-        ),
-        call. = FALSE
-      )
-      posterior_size <- rounded
-    }
-    if (posterior_size > n_avail) {
-      stop(
-        sprintf(
-          "`posterior_size` (%d) exceeds the %d posterior draws in the fit.",
-          posterior_size, n_avail
-        ),
-        call. = FALSE
-      )
-    }
+    rounded <- as.integer(ceiling(posterior_size / n_chains) * n_chains)
+    warn_fmt_if(
+      posterior_size != rounded,
+      MSG_POSTERIOR_SIZE_ROUNDED,
+      posterior_size,
+      n_chains,
+      rounded
+    )
+    posterior_size <- rounded
+
+    stop_fmt_if(
+      posterior_size > n_avail,
+      ERR_POSTERIOR_SIZE_EXCEEDS,
+      posterior_size,
+      n_avail
+    )
     # No adequacy check (mixing, ESS); warn only when a sub-sample is taken.
-    warning(
-      sprintf(
-        paste0(
-          "predict() is using a sub-sample of %d posterior draws and does ",
-          "not check whether it is adequate (chain mixing, effective sample ",
-          "size); verify the sufficiency statistics yourself."
-        ),
-        posterior_size
-      ),
-      call. = FALSE
+    warn_fmt_if(
+      TRUE,
+      MSG_POSTERIOR_SUBSAMPLE_WARN,
+      posterior_size
     )
   }
 
-  target <- create_target(fit, target)
-  if (!"obs_id" %in% names(target)) {
-    target[, obs_id := obs_c_id]
-  }
-
-  # Generate dummy observations
-  obs <- canonicalize_observations(
-    target[, .(
-      obs_id = obs_c_id,
-      positive = 0L,
-      sample_n = 1L,
-      censored = NA_real_
-    )]
-  )
+  target <- canonicalize_target(target, fit)
 
   # Update the data object for prediction mode
   dat_stan <- fit$data
-  dat_stan$n_uncensored_obs <- obs[is.na(censored), .N]
-  dat_stan$n_obs <- nrow(obs)
-  dat_stan$y_obs <- obs$positive
-  dat_stan$y_smp <- obs$sample_n
+  dat_stan$n_uncensored_obs <- nrow(target)
+  dat_stan$n_obs <- nrow(target)
+  dat_stan$y_obs <- rep(0L, nrow(target))
+  dat_stan$y_smp <- rep(1L, nrow(target))
   dat_stan$n_weights <- nrow(target)
   dat_stan$obs_to_weights_bounds <- seq_len(nrow(target))
-  dat_stan$weights_school <- target$loc_c_id
+  dat_stan$weights_location <- target$loc_c_id
   dat_stan$weights_cohort <- target$cohort
   dat_stan$weights_life_year <- target$age
   dat_stan$weights_dose <- target$dose
@@ -150,16 +150,14 @@ predict.imugap_fit <- function(
   # Flatten to the 2D draws matrix gqs expects (rows = draws, cols = params).
   draws_mat <- apply(draws_sub, 3L, c)
 
-  # Run gqs to generate predictions
-  gqs_res <- rstan::gqs(
-    raw_fit@stanmodel,
-    data = dat_stan,
-    draws = draws_mat
+  # Predicted coverage via the backend's generated-quantities run, reshaped to
+  # iterations x chains x targets so the per-chain structure is preserved.
+  p_obs_mat <- backend_generate_quantities(
+    raw_fit,
+    dat_stan,
+    draws_mat,
+    "p_obs"
   )
-
-  # Predicted coverage, reshaped to iterations x chains x targets so the
-  # per-chain structure is preserved.
-  p_obs_mat <- as.matrix(gqs_res, pars = "p_obs")
   p_obs_draws <- array(p_obs_mat, dim = c(n_keep, n_chains, ncol(p_obs_mat)))
 
   structure(
@@ -195,21 +193,44 @@ predict.imugap_fit <- function(
 #' # Summarize with custom quantiles
 #' summary(predict_sim, probs = c(0.1, 0.5, 0.9))
 #'
+#' @method summary imugap_predict
 #' @export
 #' @importFrom stats quantile
 summary.imugap_predict <- function(object, probs = c(0.025, 0.5, 0.975), ...) {
-  if (!inherits(object, "imugap_predict")) {
-    stop("object must be of class 'imugap_predict'", call. = FALSE)
-  }
+  stop_fmt_if(
+    !inherits(object, "imugap_predict"),
+    ERR_NOT_IMUGAP_PREDICT,
+    "object"
+  )
 
   draws <- object$draws
   target <- data.table::copy(object$target)
 
-  # Compute mean for each target observation over iteration and chain dimensions
-  mean_vals <- colMeans(draws, dims = 2)
-
-  # Compute quantiles over iteration and chain dimensions for each variable slice
-  quantiles <- t(apply(draws, 3, stats::quantile, probs = probs, na.rm = TRUE))
+  if (length(dim(draws)) == 3L) {
+    mean_vals <- colMeans(draws, dims = 2L)
+    quantiles <- t(apply(
+      draws,
+      3L,
+      stats::quantile,
+      probs = probs,
+      na.rm = TRUE
+    ))
+  } else if (length(dim(draws)) == 2L) {
+    mean_vals <- colMeans(draws)
+    quantiles <- t(apply(
+      draws,
+      2L,
+      stats::quantile,
+      probs = probs,
+      na.rm = TRUE
+    ))
+  } else {
+    mean_vals <- mean(draws, na.rm = TRUE)
+    quantiles <- matrix(
+      stats::quantile(draws, probs = probs, na.rm = TRUE),
+      nrow = 1
+    )
+  }
 
   # Format column names for the quantiles
   quantile_names <- sprintf("q%g", probs * 100)
@@ -253,9 +274,7 @@ summary.imugap_predict <- function(object, probs = c(0.025, 0.5, 0.975), ...) {
 #'
 #' @export
 subset.imugap_predict <- function(x, subset, iteration, chain, ...) {
-  if (!inherits(x, "imugap_predict")) {
-    stop("x must be of class 'imugap_predict'", call. = FALSE)
-  }
+  stop_fmt_if(!inherits(x, "imugap_predict"), ERR_NOT_IMUGAP_PREDICT, "x")
 
   # Subset variables (columns/third dimension) using the metadata
   r <- if (missing(subset)) {
@@ -263,9 +282,7 @@ subset.imugap_predict <- function(x, subset, iteration, chain, ...) {
   } else {
     e <- substitute(subset)
     r <- eval(e, x$target, parent.frame())
-    if (!is.logical(r)) {
-      stop("'subset' must be logical", call. = FALSE)
-    }
+    stop_fmt_if(!is.logical(r), ERR_SUBSET_NOT_LOGICAL)
     r & !is.na(r)
   }
 
@@ -317,9 +334,7 @@ as.data.frame.imugap_predict <- function(
   optional = FALSE,
   ...
 ) {
-  if (!inherits(x, "imugap_predict")) {
-    stop("x must be of class 'imugap_predict'", call. = FALSE)
-  }
+  stop_fmt_if(!inherits(x, "imugap_predict"), ERR_NOT_IMUGAP_PREDICT, "x")
 
   dims <- dim(x$draws)
   dim_i <- dims[1]

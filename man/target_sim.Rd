@@ -16,13 +16,11 @@ A \verb{[data.table()]} with 1008 rows and 7 columns:
 \item \code{loc_c_id}, a number, the compiled location ID
 }
 }
-\usage{
-target_sim
-}
 \description{
 A dataset specifying the target populations for coverage prediction, generated
-by calling \code{\link[=create_target]{create_target()}} on the simulated fit object \code{fit_sim} along
-with arguments for which locations, cohorts, and ages to target. Includes
+by constructing a target grid with \code{\link[=create_target]{create_target()}} and validating it against
+the simulated fit \code{fit_sim} with \code{\link[=canonicalize_target]{canonicalize_target()}}, for the chosen
+locations, cohorts, and ages to target. Includes
 locations which were not present in the original simulated observations,
 namely the State and County levels.
 }

@@ -103,15 +103,21 @@ specific relational and format constraints. The three canonicalize functions
 process and validate these inputs as described below:
 \subsection{Locations (\code{canonicalize_locations})}{
 
-The \verb{[sampling()]} sampler works on a hierarchical model of locations,
-and must be provided that structure. This method checks location structure
-validity, and returns a canonical version including the layer membership.
+The \verb{[sampling()]} sampler supports hierarchical models of arbitrary depth
+(e.g., 1-layer root only, 2-layer root + sub-locations, 3-layer like
+state -> county -> school, or deeper regional partitions). This method checks
+location structure validity and returns a canonical version including layer
+membership.
 
 A valid structure has:
 \itemize{
 \item a unique root,
-\item no cycles, and
-\item no duplicate \code{loc_id}s
+\item no cycles,
+\item no duplicate \code{loc_id}s, and
+\item \strong{branching constraints}: every location node must have either \strong{0 offspring}
+(leaf location) or \strong{at least 2 offspring} (>= 2 children). Single-child
+chains (a parent location with exactly 1 child) are rejected to ensure
+variance components are statistically identifiable across adjacent layers.
 }
 
 Users may explicitly identify the root \code{loc_id} by providing a row with
@@ -153,6 +159,10 @@ of left-censoring.
 
 This method validates the meta-data associated with the observations, as well
 as converting that meta-data to use the canonical id formats.
+
+Weights must be non-negative, finite numbers with no \code{NA} values. If not
+explicitly supplied, weights default to 1 for observations with a single
+contributing row.
 
 Regarding "cohorts" and "ages": these are counted from 1, by 1 "unit". You
 can imagine the units are whatever resolution is appropriate for your data:

@@ -5,6 +5,8 @@ utils::globalVariables(c(
   "loc_id", # <canonicalize_locations>
   "parent_id", # <canonicalize_locations>
   "layer", # <canonicalize_locations>
+  "N", # <canonicalize_locations>
+  "population", # <canonicalize_locations>
   "loc_c_id", # <canonicalize_locations>
   "loc_cp_id", # <canonicalize_locations>
   "layer_bound", # <canonicalize_locations>
@@ -14,18 +16,33 @@ utils::globalVariables(c(
   "censored", # <canonicalize_observations>
   "obs_c_id", # <canonicalize_observations>
   "weight", # <canonicalize_populations>
+  "layer", # <canonicalize_populations>
+  "loc_id", # <canonicalize_populations>
   "obs_id", # <canonicalize_populations>
   "obs_c_id", # <canonicalize_populations>
-  "loc_id", # <canonicalize_populations>
   "loc_c_id", # <canonicalize_populations>
   "cohort", # <canonicalize_populations>
   "age", # <canonicalize_populations>
   "dose", # <canonicalize_populations>
   "range_start", # <canonicalize_populations>
-  "layer", # <sampling>
-  "N", # <sampling>
+  "obs_c_id", # <canonicalize_target>
+  "weight", # <canonicalize_target>
+  "dose", # <canonicalize_target>
+  "age", # <canonicalize_target>
+  "cohort", # <canonicalize_target>
+  "loc_id", # <canonicalize_target>
+  "loc_c_id", # <canonicalize_target>
+  "age_max", # <create_observation_populations>
+  "age_min", # <create_observation_populations>
+  "loc_id", # <create_observation_populations>
+  "cohort", # <create_observation_populations>
+  "dose", # <create_observation_populations>
+  "obs_id", # <create_observation_populations>
+  "layer", # <assemble_layer_data>
+  "loc_c_id", # <assemble_layer_data>
+  "loc_id", # <assemble_layer_data>
+  "parent_id", # <assemble_layer_data>
   "cohort", # <sampling>
   "censored", # <sampling>
-  "layer_bound", # <sampling>
   NULL
 ))

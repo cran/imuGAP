@@ -42,26 +42,50 @@ observation. Optional if each population row has a unique \code{obs_id}.
 \item{locations}{a \verb{[data.frame()]}, with columns \code{loc_id} and \code{parent_id},
 of the same type. See Details for restrictions.}
 
-\item{imugap_opts}{options for the \code{imuGAP} model}
+\item{imugap_opts}{options for the \code{imuGAP} model, created by \verb{[imugap_options()]}.}
 
-\item{stan_opts}{passed to \code{rstan::sampling} (e.g. \code{iter}, \code{chains}).}
+\item{stan_opts}{sampler configuration created by \verb{[stan_options()]}
+(see \verb{[flexstanr::stan_options()]} for details on supported sampler arguments,
+including \code{iter}, \code{chains}, \code{cores}, \code{seed}, and \code{backend}).}
 }
 \value{
-An object of class \code{imugap_fit} wrapping the raw \code{stanfit} object
-along with settings and dataset metadata.
+An object of class \code{imugap_fit} wrapping the raw \code{stanfit} (or
+\code{CmdStanMCMC}) object along with model settings and dataset metadata.
 }
 \description{
-This a sampler interface to convert user-friendly data into the necessary
-format to feed the immunity estimation model.
+Fits the imuGAP Bayesian hierarchical vaccine coverage estimation model across
+arbitrary user-specified location partitions, birth cohorts, ages, and vaccine
+doses.
+}
+\details{
+\code{sampling()} automatically inspects the depth of the location hierarchy
+supplied in \code{locations} via \verb{[canonicalize_locations()]} and \verb{[assemble_layer_data()]}:
+\itemize{
+\item \strong{Single-layer (1 layer)}: When only a root location is supplied,
+\code{sampling()} automatically dispatches to the optimized single-location model.
+\item \strong{Multi-layer (>= 2 layers)}: When hierarchical sub-locations are
+supplied (e.g., 2-layer state -> county, 3-layer state -> county -> school,
+or deeper trees), \code{sampling()} dispatches to the general hierarchical model
+with partial pooling across layer-specific variance components.
+}
+
+If the Stan sampler fails to initialize and produces no draws (for the rstan
+backend, a mode-2 \code{stanfit} with an empty \verb{@sim}), \code{sampling()} raises an
+error of class \code{imugap_no_draws} rather than returning an empty fit, so the
+failure can be handled with \code{tryCatch()}. The check is backend-agnostic (see
+\code{backend_has_draws()}).
 }
 \examples{
+\dontshow{if (interactive()) withAutoprint(\{ # examplesIf}
 \donttest{
-data("locations_sim"); data("observations_sim"); data("populations_sim")
+data("locations_sim")
+data("observations_sim")
+data("populations_sim")
 st_opts <- stan_options(chains = 2, iter = 500)
 sampling(
   observations_sim, populations_sim, locations_sim,
   stan_opts = st_opts
 )
 }
-
+\dontshow{\}) # examplesIf}
 }

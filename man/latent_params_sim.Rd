@@ -5,7 +5,7 @@
 \alias{latent_params_sim}
 \title{Example Latent Parameter Values}
 \format{
-A list with 7 components:
+A list with 8 components:
 \itemize{
 \item \code{phi_state}, a numeric vector of length 30 representing the state-specific
 baseline vaccine uptake propensity over cohorts.
@@ -17,10 +17,9 @@ for vaccine doses 1 and 2 respectively.
 \item \code{off_cnty}, a numeric vector of length 3 containing county-level random offsets.
 \item \code{censor_reduction}, a number representing the censoring offset
 multiplier applied to censored observations (0.95).
+\item \code{coverage}, a numeric vector of the true/background coverage for each row
+of \code{target_sim}, computed from the latent parameters above.
 }
-}
-\usage{
-latent_params_sim
 }
 \description{
 A list containing the true/latent parameter values used to simulate the

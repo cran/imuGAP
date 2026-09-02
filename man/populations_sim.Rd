@@ -15,9 +15,6 @@ A \verb{[data.table()]} with 750 rows and 6 columns:
 \item \code{weight}, a number (0-1), fraction of the observation this row represents
 }
 }
-\usage{
-populations_sim
-}
 \description{
 A dataset containing the meta-data about vaccine coverage observations.
 }

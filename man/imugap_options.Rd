@@ -4,22 +4,23 @@
 \alias{imugap_options}
 \title{imuGAP Model Options}
 \usage{
-imugap_options(df = 5L, dose_schedule = c(1, 4), object = c("default"))
+imugap_options(df = 5L, dose_schedule = c(1, 4), model = c("default"))
 }
 \arguments{
-\item{df}{degrees of freedom to use in bspline}
+\item{df}{single positive integer; degrees of freedom to use for the cohort B-spline
+basis expansion (default: 5L).}
 
-\item{dose_schedule}{an integer vector, the ages at which dose(s) \code{n} are
-scheduled, with vector indices and doses matching}
+\item{dose_schedule}{an ascending integer vector of ages at which each dose \verb{1..n}
+becomes eligible (default: \code{c(1, 4)} for 2-dose vaccines).}
 
-\item{object}{which stan model object to use; currently only "default" is
-supported}
+\item{model}{character string specifying the model formulation. Defaults to \code{"default"},
+with dispatch to optimized single versus multilayer versions within \verb{[sampling()]}}
 }
 \value{
 a list of imuGAP model options
 }
 \description{
-This function encapsulates option passing for imuGAP settings.
+Configures model-side options for \code{imuGAP} estimation.
 }
 \examples{
 imugap_options()

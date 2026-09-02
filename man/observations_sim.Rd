@@ -15,9 +15,6 @@ A \verb{[data.table()]} with 698 rows and 4+ columns:
 \item ... assorted other columns that are irrelevant to use as observations arg
 }
 }
-\usage{
-observations_sim
-}
 \description{
 A dataset containing vaccine coverage observations.
 }

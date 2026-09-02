@@ -38,7 +38,10 @@ NULL
 #' @format A `[data.table()]` with 28 rows and 2 columns:
 #'  - `loc_id`, a string, the location
 #'  - `parent_id`, a string, the location parents
-"locations_sim"
+#' @name locations_sim
+#' @docType data
+#' @keywords datasets
+NULL
 
 #' @title Example Population Data
 #'
@@ -51,7 +54,10 @@ NULL
 #'  - `age`, a number, the age of cohort at time of observation
 #'  - `dose`, a number, which dose the observation concerns
 #'  - `weight`, a number (0-1), fraction of the observation this row represents
-"populations_sim"
+#' @name populations_sim
+#' @docType data
+#' @keywords datasets
+NULL
 
 #' @title Example Observation Data
 #'
@@ -64,7 +70,10 @@ NULL
 #'  - `censored`, a number, 1 if `positive` is right censored and
 #'                `NA` if uncensored
 #'  - ... assorted other columns that are irrelevant to use as observations arg
-"observations_sim"
+#' @name observations_sim
+#' @docType data
+#' @keywords datasets
+NULL
 
 #' @title Example Stan Fit
 #'
@@ -83,17 +92,20 @@ NULL
 #'  - `refresh = 0`
 #'
 #' These settings are not enough for convergence; `fit_sim` is a wiring
-#' fixture, not a scientifically meaningful posterior. The generating script
-#' lives at `data-raw/fit_sim.R` and can be re-run from the package root with
-#' `Rscript data-raw/fit_sim.R`.
+#' fixture, not a scientifically meaningful posterior. It is not tracked in
+#' git: it is regenerated on build by `data-raw/fit_data.R` (run `just data-fit`
+#' locally, or `just data` for the full pipeline).
 #'
 #' Note that `stanfit` objects bundle references to the compiled Stan model
 #' and can be sensitive to major version changes in `rstan` and
 #' `StanHeaders`. If a future install fails to load `fit_sim`, regenerate it
-#' via `data-raw/fit_sim.R`.
+#' via `data-raw/fit_data.R`.
 #'
 #' @format A `stanfit` object as returned by [rstan::sampling()].
-"fit_sim"
+#' @name fit_sim
+#' @docType data
+#' @keywords datasets
+NULL
 
 #' @title Example Latent Parameter Values
 #'
@@ -101,7 +113,7 @@ NULL
 #' A list containing the true/latent parameter values used to simulate the
 #' example datasets (`locations_sim`, `populations_sim`, `observations_sim`).
 #'
-#' @format A list with 7 components:
+#' @format A list with 8 components:
 #'  - `phi_state`, a numeric vector of length 30 representing the state-specific
 #'    baseline vaccine uptake propensity over cohorts.
 #'  - `lambda`, a numeric vector of length 2 representing the rate parameters
@@ -112,14 +124,20 @@ NULL
 #'  - `off_cnty`, a numeric vector of length 3 containing county-level random offsets.
 #'  - `censor_reduction`, a number representing the censoring offset
 #'    multiplier applied to censored observations (0.95).
-"latent_params_sim"
+#'  - `coverage`, a numeric vector of the true/background coverage for each row
+#'    of `target_sim`, computed from the latent parameters above.
+#' @name latent_params_sim
+#' @docType data
+#' @keywords datasets
+NULL
 
 #' @title Example Prediction Target Populations
 #'
 #' @description
 #' A dataset specifying the target populations for coverage prediction, generated
-#' by calling [create_target()] on the simulated fit object `fit_sim` along
-#' with arguments for which locations, cohorts, and ages to target. Includes
+#' by constructing a target grid with [create_target()] and validating it against
+#' the simulated fit `fit_sim` with [canonicalize_target()], for the chosen
+#' locations, cohorts, and ages to target. Includes
 #' locations which were not present in the original simulated observations,
 #' namely the State and County levels.
 #'
@@ -131,7 +149,10 @@ NULL
 #'  - `dose`, a number, the vaccine dose (1 or 2)
 #'  - `weight`, a number, the weight of the prediction component (always 1)
 #'  - `loc_c_id`, a number, the compiled location ID
-"target_sim"
+#' @name target_sim
+#' @docType data
+#' @keywords datasets
+NULL
 
 #' @title Example Coverage Predictions
 #'
@@ -142,4 +163,51 @@ NULL
 #' @format An object of class `imugap_predict` wrapping:
 #'  - `draws`, a 3D array of predicted draws with dimensions `[iteration, chain, variable]`
 #'  - `target`, a `[data.table()]` containing target population parameters matching the variables
-"predict_sim"
+#' @name predict_sim
+#' @docType data
+#' @keywords datasets
+NULL
+
+#' @title Example Stan Fit (2 Layers)
+#' @description A reference `imugap_fit` object from fitting a 2-layer model (State -> County).
+#' @name fit_sim_2layer
+#' @docType data
+#' @keywords datasets
+NULL
+
+#' @title Example Prediction Target Populations (2 Layers)
+#' @description Prediction target grid for 2-layer model.
+#' @name target_sim_2layer
+#' @docType data
+#' @keywords datasets
+NULL
+
+#' @title Example Coverage Predictions (2 Layers)
+#' @description Predicted coverage probabilities for 2-layer model.
+#' @name predict_sim_2layer
+#' @docType data
+#' @keywords datasets
+NULL
+
+#' @title Example Stan Fit (1 Layer)
+#' @description A reference `imugap_fit` object from fitting a 1-layer model (State only).
+#' @name fit_sim_1layer
+#' @docType data
+#' @keywords datasets
+NULL
+
+#' @title Example Prediction Target Populations (1 Layer)
+#' @description Prediction target grid for 1-layer model.
+#' @name target_sim_1layer
+#' @docType data
+#' @keywords datasets
+NULL
+
+#' @title Example Coverage Predictions (1 Layer)
+#' @description Predicted coverage probabilities for 1-layer model.
+#' @name predict_sim_1layer
+#' @docType data
+#' @keywords datasets
+NULL
+
+.datatable.aware <- TRUE # nolint: object_name_linter.

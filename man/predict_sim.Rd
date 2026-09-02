@@ -11,9 +11,6 @@ An object of class \code{imugap_predict} wrapping:
 \item \code{target}, a \verb{[data.table()]} containing target population parameters matching the variables
 }
 }
-\usage{
-predict_sim
-}
 \description{
 A dataset containing predicted vaccine coverage probabilities generated
 by calling \code{\link[=predict]{predict()}} on \code{fit_sim} with \code{target_sim} as the target.

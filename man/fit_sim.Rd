@@ -7,9 +7,6 @@
 \format{
 A \code{stanfit} object as returned by \code{\link[rstan:sampling]{rstan::sampling()}}.
 }
-\usage{
-fit_sim
-}
 \description{
 A reference \code{stanfit} object produced by running \code{\link[=imuGAP]{imuGAP()}} on the bundled
 \code{locations_sim}, \code{populations_sim}, and \code{observations_sim} datasets. Intended
@@ -27,13 +24,13 @@ Generated with the same minimal sampler settings as the smoke test:
 }
 
 These settings are not enough for convergence; \code{fit_sim} is a wiring
-fixture, not a scientifically meaningful posterior. The generating script
-lives at \code{data-raw/fit_sim.R} and can be re-run from the package root with
-\verb{Rscript data-raw/fit_sim.R}.
+fixture, not a scientifically meaningful posterior. It is not tracked in
+git: it is regenerated on build by \code{data-raw/fit_data.R} (run \verb{just data-fit}
+locally, or \verb{just data} for the full pipeline).
 
 Note that \code{stanfit} objects bundle references to the compiled Stan model
 and can be sensitive to major version changes in \code{rstan} and
 \code{StanHeaders}. If a future install fails to load \code{fit_sim}, regenerate it
-via \code{data-raw/fit_sim.R}.
+via \code{data-raw/fit_data.R}.
 }
 \keyword{datasets}

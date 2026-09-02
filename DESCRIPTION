@@ -1,6 +1,6 @@
 Package: imuGAP
 Title: Immunity: Geographic and Age-Based Projection
-Version: 0.1.0
+Version: 0.2.0
 Authors@R: 
     c(person("Carl", "Pearson", email = "carl.ab.pearson@gmail.com", role = c("aut", "cre"),
            comment = c(ORCID = "0000-0003-0701-7860")),
@@ -25,14 +25,17 @@ Encoding: UTF-8
 Language: en-US
 Biarch: true
 Depends: R (>= 4.1.0)
-Imports: data.table, methods, Rcpp (>= 0.12.0), RcppParallel (>=
-        5.0.1), rstan (>= 2.18.1), rstantools (>= 2.5.0)
-LinkingTo: BH (>= 1.66.0), Rcpp (>= 0.12.0), RcppEigen (>= 0.3.3.3.0),
-        RcppParallel (>= 5.0.1), rstan (>= 2.18.1), StanHeaders (>=
-        2.18.0)
+Imports: data.table, flexstanr (>= 0.2.0), methods, Rcpp (>= 1.1.2),
+        RcppParallel (>= 5.1.11.2), rstan (>= 2.32), rstantools (>=
+        2.6.0)
+LinkingTo: BH (>= 1.90), Rcpp (>= 1.1.2), RcppEigen (>= 0.3.4),
+        RcppParallel (>= 5.1.11), rstan (>= 2.32), StanHeaders (>=
+        2.32)
 SystemRequirements: GNU make
+Config/Needs/check: stan-dev/cmdstanr
 Suggests: knitr, rmarkdown, testthat (>= 3.0.0), roxygen2, roxyglobals,
-        lintr, spelling, bayesplot, ggplot2
+        lintr, spelling, bayesplot, ggplot2, withr, pkgload, thematic,
+        usethis
 VignetteBuilder: knitr
 Config/testthat/edition: 3
 URL: https://accidda.github.io/imuGAP/,
@@ -42,9 +45,9 @@ LazyData: true
 LazyDataCompression: xz
 Config/roxyglobals/filename: globals.R
 Config/roxyglobals/unique: FALSE
-Config/roxygen2/version: 8.0.0
+Config/roxygen2/version: 8.1.0
 NeedsCompilation: yes
-Packaged: 2026-06-16 20:36:29 UTC; runner
+Packaged: 2026-09-02 14:59:29 UTC; runner
 Author: Carl Pearson [aut, cre] (ORCID:
     <https://orcid.org/0000-0003-0701-7860>),
   Claire Perrin Smith [aut] (ORCID:
@@ -55,4 +58,4 @@ Author: Carl Pearson [aut, cre] (ORCID:
   Minjae Kung [ctb]
 Maintainer: Carl Pearson <carl.ab.pearson@gmail.com>
 Repository: CRAN
-Date/Publication: 2026-06-22 14:40:26 UTC
+Date/Publication: 2026-09-02 15:30:14 UTC

@@ -7,6 +7,8 @@ S3method(summary,imugap_predict)
 export(canonicalize_locations)
 export(canonicalize_observations)
 export(canonicalize_populations)
+export(canonicalize_target)
+export(create_observation_populations)
 export(create_target)
 export(extract_imugap)
 export(imugap_options)
@@ -15,23 +17,31 @@ export(stan_options)
 import(Rcpp)
 import(methods)
 importFrom(RcppParallel,RcppParallelLibs)
-importFrom(data.table,":=")
-importFrom(data.table,.BY)
-importFrom(data.table,.EACHI)
-importFrom(data.table,.GRP)
-importFrom(data.table,.I)
-importFrom(data.table,.N)
-importFrom(data.table,.NGRP)
-importFrom(data.table,.SD)
-importFrom(data.table,as.data.table)
-importFrom(data.table,between)
-importFrom(data.table,copy)
-importFrom(data.table,data.table)
-importFrom(data.table,setDT)
-importFrom(data.table,setattr)
-importFrom(data.table,setkey)
-importFrom(rstan,extract)
-importFrom(rstan,gqs)
+importFrom(data.table,
+  ":=",
+  .BY,
+  .EACHI,
+  .GRP,
+  .I,
+  .N,
+  .NGRP,
+  .SD,
+  as.data.table,
+  between,
+  copy,
+  data.table,
+  setDT,
+  setattr,
+  setkey
+)
+importFrom(flexstanr,
+  backend_draws_array,
+  backend_extract,
+  backend_generate_quantities,
+  backend_has_draws,
+  fit_model,
+  stan_options
+)
 importFrom(rstan,sampling)
 importFrom(rstantools,rstan_config)
 importFrom(stats,quantile)

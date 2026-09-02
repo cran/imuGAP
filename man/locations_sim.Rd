@@ -11,9 +11,6 @@ A \verb{[data.table()]} with 28 rows and 2 columns:
 \item \code{parent_id}, a string, the location parents
 }
 }
-\usage{
-locations_sim
-}
 \description{
 A dataset providing example location input.
 }
